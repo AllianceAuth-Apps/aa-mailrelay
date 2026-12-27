@@ -3,7 +3,9 @@ from unittest.mock import patch
 from discordproxy.exceptions import DiscordProxyException
 
 from django.contrib.admin.sites import AdminSite
+from django.contrib.auth.models import Permission, User
 from django.test import TestCase
+from django.urls import reverse
 from django.utils.timezone import now
 
 from app_utils.testing import create_fake_user
@@ -25,6 +27,16 @@ from .factories import (
 
 ADMIN_PATH = "mailrelay.admin"
 MODELS_PATH = "mailrelay.models"
+
+
+def create_staff_user(*codenames) -> User:
+    user = User.objects.create_user(username="Lex Luthor", is_staff=True)
+    user.user_permissions.set(
+        Permission.objects.filter(
+            content_type__app_label="mailrelay", codename__in=codenames
+        )
+    )
+    return user
 
 
 @patch(MODELS_PATH + ".MAILRELAY_OLDEST_MAIL_HOURS", 2)
@@ -108,6 +120,28 @@ class TestRelayConfigAdmin(TestCase):
         # then
         self.assertEqual(response.status_code, 200)
 
+    def test_should_show_update_button_with_change_permission(self):
+        # given
+        user = create_staff_user("view_relayconfig", "change_relayconfig")
+        self.client.force_login(user)
+        # when
+        response = self.client.get("/admin/mailrelay/relayconfig/")
+        # then
+        self.assertContains(
+            response, reverse("mailrelay:admin_update_discord_channels")
+        )
+
+    def test_should_hide_update_button_without_change_permission(self):
+        # given
+        user = create_staff_user("view_relayconfig")
+        self.client.force_login(user)
+        # when
+        response = self.client.get("/admin/mailrelay/relayconfig/")
+        # then
+        self.assertNotContains(
+            response, reverse("mailrelay:admin_update_discord_channels")
+        )
+
     @patch(ADMIN_PATH + ".RelayConfigAdmin.message_user")
     @patch(ADMIN_PATH + ".RelayConfig.send_mail")
     def test_action_resent_mails_should_sent(self, mock_send_mail, mock_message_user):
@@ -146,3 +180,76 @@ class TestRelayConfigAdmin(TestCase):
         self.assertTrue(mock_message_user.called)
         _, kwargs = mock_message_user.call_args
         self.assertEqual(kwargs["level"], "WARNING")
+
+    @patch(ADMIN_PATH + ".RelayConfigAdmin.message_user")
+    def test_action_resent_mails_should_not_count_mails_without_body(
+        self, mock_message_user
+    ):
+        # given
+        create_eve_entities_from_evecharacter(self.character.eve_character)
+        create_eve_entity(id=1002, name="Peter Parker")
+        create_character_mail(
+            character=self.character, sender_id=1002, timestamp=now(), body=""
+        )
+        create_relay_config(character=self.character)
+        request = create_fake_request(user=self.admin_user)
+        queryset = RelayConfig.objects.all()
+        # when
+        self.modeladmin.resent_mails(request, queryset)
+        # then
+        self.assertFalse(mock_message_user.called)
+
+    @patch(ADMIN_PATH + ".RelayConfigAdmin.message_user")
+    @patch(ADMIN_PATH + ".create_discordproxy_client")
+    def test_action_send_test_message_should_skip_configs_without_channel(
+        self, mock_create_discord_client, mock_message_user
+    ):
+        # given
+        config_1 = create_relay_config(character=self.character, discord_channel=None)
+        config_2 = create_relay_config(character=self.character)
+        request = create_fake_request(user=self.admin_user)
+        queryset = RelayConfig.objects.order_by("pk")
+        # when
+        self.modeladmin.send_test_message(request, queryset)
+        # then
+        mock_create_message = (
+            mock_create_discord_client.return_value.create_channel_message
+        )
+        channel_ids = [
+            obj[1]["channel_id"] for obj in mock_create_message.call_args_list
+        ]
+        self.assertListEqual(channel_ids, [config_2.discord_channel.pk])
+        mock_message_user.assert_any_call(
+            request, f"{config_1}: No channel configured", level="WARNING"
+        )
+
+    @patch(ADMIN_PATH + ".RelayConfigAdmin.message_user")
+    @patch(MODELS_PATH + ".create_discordproxy_client")
+    def test_action_resent_mails_should_skip_configs_without_channel(
+        self, mock_create_discord_client, mock_message_user
+    ):
+        # given
+        create_eve_entities_from_evecharacter(self.character.eve_character)
+        create_eve_entity(id=1002, name="Peter Parker")
+        mail = create_character_mail(
+            character=self.character, sender_id=1002, timestamp=now()
+        )
+        config_1 = create_relay_config(character=self.character, discord_channel=None)
+        config_1.mails_sent.add(mail)
+        config_2 = create_relay_config(character=self.character)
+        request = create_fake_request(user=self.admin_user)
+        queryset = RelayConfig.objects.order_by("pk")
+        # when
+        self.modeladmin.resent_mails(request, queryset)
+        # then
+        mock_create_message = (
+            mock_create_discord_client.return_value.create_channel_message
+        )
+        channel_ids = [
+            obj[1]["channel_id"] for obj in mock_create_message.call_args_list
+        ]
+        self.assertListEqual(channel_ids, [config_2.discord_channel.pk])
+        self.assertTrue(config_1.mails_sent.filter(pk=mail.pk).exists())
+        mock_message_user.assert_any_call(
+            request, f"{config_1}: No channel configured", level="WARNING"
+        )

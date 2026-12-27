@@ -2,11 +2,40 @@
 {% load static %}
 {% load i18n %}
 
+{% block extrastyle %}
+{{ block.super }}
+<style>
+    /* Django styles links only as object tools */
+    .object-tools button {
+        background: var(--object-tools-bg);
+        border: 0;
+        border-radius: 15px;
+        color: var(--object-tools-fg);
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 0.6875rem;
+        font-weight: 400;
+        letter-spacing: 0.5px;
+        line-height: inherit;
+        padding: 3px 12px;
+        text-transform: uppercase;
+    }
+
+    .object-tools button:focus,
+    .object-tools button:hover {
+        background: var(--object-tools-hover-bg);
+    }
+</style>
+{% endblock %}
+
 {% block object-tools-items %}
 {{ block.super }}
+{% if perms.mailrelay.change_relayconfig %}
 <li>
-    <a href="{% url 'mailrelay:admin_update_discord_channels' %}" class="btn btn-high">
-        {% translate "Update Discord channels" %}
-    </a>
+    <form method="post" action="{% url 'mailrelay:admin_update_discord_channels' %}">
+        {% csrf_token %}
+        <button type="submit">{% translate "Update Discord channels" %}</button>
+    </form>
 </li>
+{% endif %}
 {% endblock %}

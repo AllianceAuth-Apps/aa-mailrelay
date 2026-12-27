@@ -42,11 +42,12 @@ def forward_new_mails_for_config(config_pk: int):
         logger.info("No new mails to forward")
         return
 
+    mail_pks = list(new_mails_qs.order_by("timestamp").values_list("pk", flat=True))
     my_tasks = [
-        forward_mail_to_discord.si(config_pk=config_pk, mail_pk=mail.pk)
-        for mail in new_mails_qs.order_by("timestamp")
+        forward_mail_to_discord.si(config_pk=config_pk, mail_pk=mail_pk)
+        for mail_pk in mail_pks
     ]
-    my_tasks.append(record_service_run.si(config_pk))
+    my_tasks.append(record_service_run.si(config_pk, mail_pks))
     chain(my_tasks).delay()
 
 
@@ -58,7 +59,7 @@ def forward_mail_to_discord(config_pk, mail_pk):
     ).get(pk=config_pk)
     mail: CharacterMail = config.character.mails.get(pk=mail_pk)  # type: ignore
     try:
-        config.send_mail(mail=mail)
+        is_sent = config.send_mail(mail=mail)
     except DiscordProxyException as ex:
         logger.error(
             "%s: Failed to send mail %s to channel %s due to error from Discord Proxy. "
@@ -68,6 +69,11 @@ def forward_mail_to_discord(config_pk, mail_pk):
             config.discord_channel,
             ex,
         )
+        return
+
+    if not is_sent:
+        logger.info("%s: Mail %s has no body and was not forwarded", config, mail)
+        return
 
     logger.info(
         "%s: Forwarded mail %s to channel %s", config, mail, config.discord_channel
@@ -75,7 +81,16 @@ def forward_mail_to_discord(config_pk, mail_pk):
 
 
 @shared_task
-def record_service_run(config_pk):
-    """Record completion of successful relay."""
+def record_service_run(config_pk, mail_pks=()):
+    """Record completion of a relay run if all given mails were sent."""
     config = RelayConfig.objects.get(pk=config_pk)
+    unsent_mails = (
+        config.character.mails.filter(pk__in=mail_pks)
+        .exclude(body="")
+        .exclude(pk__in=config.mails_sent.values("pk"))
+    )
+    if unsent_mails.exists():
+        logger.warning("%s: Run not recorded, as some mails were not sent", config)
+        return
+
     config.record_service_run()
