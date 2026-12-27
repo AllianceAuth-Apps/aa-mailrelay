@@ -2,11 +2,11 @@
 
 from celery import chain, shared_task
 from discordproxy.exceptions import DiscordProxyException
-from memberaudit.models import CharacterMail
-from memberaudit.tasks import update_character_mails
 
 from allianceauth.services.hooks import get_extension_logger
 from app_utils.logging import LoggerAddTag
+from memberaudit.models import CharacterMail
+from memberaudit.tasks import update_character_mails
 
 from . import __title__
 from .models import RelayConfig

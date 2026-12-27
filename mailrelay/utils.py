@@ -1,9 +1,7 @@
 """Utility functions for Mail Relay."""
 
-from typing import List
 
-
-def chunks_by_lines(full_text: str, max_lengths: int) -> List[str]:
+def chunks_by_lines(full_text: str, max_lengths: int) -> list[str]:
     """Converts text into chunks not exceeding max_lengths and split by newline."""
     parts = []
     partial_text = ""

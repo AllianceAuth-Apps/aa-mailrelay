@@ -54,9 +54,9 @@ Configure your Auth settings (`local.py`) as follows:
 - Add below lines to your settings file:
 
 ```python
-CELERYBEAT_SCHEDULE['mailrelay_forward_new_mails'] = {
-    'task': 'mailrelay.tasks.forward_new_mails',
-    'schedule': crontab(minute='*/5'),
+CELERYBEAT_SCHEDULE["mailrelay_forward_new_mails"] = {
+    "task": "mailrelay.tasks.forward_new_mails",
+    "schedule": crontab(minute="*/5"),
 }
 ```
 

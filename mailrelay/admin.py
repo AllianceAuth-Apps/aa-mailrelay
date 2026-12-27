@@ -1,7 +1,5 @@
 """Admin site for Mail Relay."""
 
-# pylint: disable=missing-class-docstring,missing-function-docstring
-
 from collections import defaultdict
 
 from discordproxy.exceptions import DiscordProxyException
@@ -105,7 +103,7 @@ class RelayConfigAdmin(admin.ModelAdmin):
                     content=f"Test message from {__title__}",
                 )
             except DiscordProxyException as ex:
-                logger.error("%s: Failed to send test message for", obj, exc_info=True)
+                logger.exception("%s: Failed to send test message for", obj)
                 self.message_user(
                     request,
                     f"{obj}: Failed to send test message: {ex}",
@@ -130,9 +128,7 @@ class RelayConfigAdmin(admin.ModelAdmin):
                 try:
                     obj.send_mail(mail)
                 except DiscordProxyException as ex:
-                    logger.error(
-                        "%s: Failed to send test message for", obj, exc_info=True
-                    )
+                    logger.exception("%s: Failed to send test message for", obj)
                     self.message_user(
                         request,
                         f"{obj}: Failed to send test message: {ex}",
