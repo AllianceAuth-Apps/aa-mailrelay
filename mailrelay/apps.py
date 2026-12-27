@@ -1,9 +1,11 @@
-from django.apps import AppConfig
+"""App config for Mail Relay."""
 
-from . import __version__
+from django.apps import AppConfig
 
 
 class MailrelayConfig(AppConfig):
+    """App config for Mail Relay."""
+
     name = "mailrelay"
     label = "mailrelay"
-    verbose_name = f"Mail Relay v{__version__}"
+    verbose_name = "Mail Relay"

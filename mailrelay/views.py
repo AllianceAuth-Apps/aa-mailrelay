@@ -26,6 +26,6 @@ def admin_update_discord_channels(request):
             request, f"Successfully updated {channels_count} channels from Discord."
         )
     except DiscordProxyException as ex:
-        logger.error("Failed to fetch channels from Discord", exc_info=True)
+        logger.exception("Failed to fetch channels from Discord")
         messages.warning(request, f"Failed to fetch channels from Discord: {ex}")
     return redirect("admin:mailrelay_relayconfig_changelist")

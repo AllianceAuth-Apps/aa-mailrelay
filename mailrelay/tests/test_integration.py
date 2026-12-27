@@ -2,11 +2,11 @@ import datetime as dt
 from unittest.mock import patch
 
 from celery import shared_task
-from memberaudit.tests.utils import add_memberaudit_character_to_user
 
 from django.test import override_settings
 
 from app_utils.testing import NoSocketsTestCase, create_fake_user
+from memberaudit.tests.utils import add_memberaudit_character_to_user
 
 from mailrelay.models import RelayConfig
 from mailrelay.tasks import forward_new_mails
@@ -25,7 +25,6 @@ TASKS_PATH = "mailrelay.tasks"
 @shared_task
 def dummy_task(*args, **kwargs):
     """Can replace tasks that need to run."""
-    pass
 
 
 @override_settings(CELERY_ALWAYS_EAGER=True, CELERY_EAGER_PROPAGATES_EXCEPTIONS=True)

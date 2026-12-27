@@ -2,11 +2,11 @@ import datetime as dt
 from unittest.mock import patch
 
 from discordproxy.exceptions import DiscordProxyTimeoutError, GrpcStatusCode
-from memberaudit.tests.utils import add_memberaudit_character_to_user
 
 from django.test import override_settings
 
 from app_utils.testing import NoSocketsTestCase, create_fake_user
+from memberaudit.tests.utils import add_memberaudit_character_to_user
 
 from mailrelay.tasks import (
     forward_mail_to_discord,
@@ -140,4 +140,3 @@ class TestForwardMailToDiscord(NoSocketsTestCase):
         # when
         forward_mail_to_discord(config_pk=config.pk, mail_pk=mail.pk)
         # then
-        pass

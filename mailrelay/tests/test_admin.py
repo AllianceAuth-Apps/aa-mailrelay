@@ -1,13 +1,13 @@
 from unittest.mock import patch
 
 from discordproxy.exceptions import DiscordProxyException
-from memberaudit.tests.utils import add_memberaudit_character_to_user
 
 from django.contrib.admin.sites import AdminSite
 from django.test import TestCase
 from django.utils.timezone import now
 
 from app_utils.testing import create_fake_user
+from memberaudit.tests.utils import add_memberaudit_character_to_user
 
 from mailrelay.admin import RelayConfigAdmin
 from mailrelay.models import RelayConfig

@@ -1,15 +1,16 @@
 import datetime as dt
 
 from discordproxy.discord_api_pb2 import Channel
-from memberaudit.models import CharacterMail, MailEntity
 
 from django.contrib.auth.models import User
 from eveuniverse.models import EveEntity
 
+from memberaudit.models import CharacterMail, MailEntity
+
 from mailrelay.models import DiscordCategory, DiscordChannel, RelayConfig
 
 
-class FakeRequest(object):
+class FakeRequest:
     def __init__(self, user=None):
         self.user = user
 

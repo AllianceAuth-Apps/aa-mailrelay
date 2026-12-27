@@ -1,10 +1,8 @@
 """Models for Mail Relay."""
 
 import datetime as dt
-from typing import Optional
 
-from discordproxy.discord_api_pb2 import Embed  # pylint: disable=E0611
-from memberaudit.models import Character, CharacterMail
+from discordproxy.discord_api_pb2 import Embed
 
 from django.db import models
 from django.utils.timezone import now
@@ -13,6 +11,7 @@ from allianceauth.services.hooks import get_extension_logger
 from app_utils.datetime import DATETIME_FORMAT
 from app_utils.logging import LoggerAddTag
 from app_utils.urls import static_file_absolute_url
+from memberaudit.models import Character, CharacterMail
 
 from . import __title__
 from .app_settings import MAILRELAY_OLDEST_MAIL_HOURS, MAILRELAY_RELAY_GRACE_MINUTES
@@ -78,7 +77,7 @@ class RelayConfig(models.Model):
         return f"#{self.pk}"
 
     @property
-    def is_service_up(self) -> Optional[bool]:
+    def is_service_up(self) -> bool | None:
         """Return True if service is up, else False."""
         if not self.last_service_run_at:
             return None
@@ -166,9 +165,7 @@ class RelayConfig(models.Model):
         from_name = mail.sender.name_plus if mail.sender else "?"
         sent_text = mail.timestamp.strftime(DATETIME_FORMAT) if mail.timestamp else "?"
         full_description = (
-            f"**From**: {from_name}\n"
-            f"**Sent**: {sent_text}\n"
-            f"**To**: {recipients}\n\n"
+            f"**From**: {from_name}\n**Sent**: {sent_text}\n**To**: {recipients}\n\n"
         )
         full_description += eve_xml_to_discord_markup(mail.body)
         description_chunks = chunks_by_lines(full_description, 3500)
