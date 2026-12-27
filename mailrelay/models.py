@@ -26,6 +26,10 @@ logger = LoggerAddTag(get_extension_logger(__name__), __title__)
 class RelayConfig(models.Model):
     """A configuration for mail relay."""
 
+    # label IDs are defined by ESI
+    _LABEL_ID_SENT = 2
+    _LABEL_IDS_RECEIVED = (1, 4, 8)  # inbox, corporation, alliance
+
     class ChannelPingType(models.TextChoices):
         """A ping type."""
 
@@ -88,40 +92,55 @@ class RelayConfig(models.Model):
 
     def new_mails_queryset(self) -> models.QuerySet:
         """Determine which mails have not yet been sent."""
-        oldest_timestamp = (
-            now() - dt.timedelta(hours=MAILRELAY_OLDEST_MAIL_HOURS)
-            if MAILRELAY_OLDEST_MAIL_HOURS
-            else None
-        )
-        if oldest_timestamp:
+        if oldest_timestamp := self._oldest_timestamp():
             # remove the links only, the mails belong to Member Audit
             old_mails = self.mails_sent.filter(timestamp__lt=oldest_timestamp)
             self.mails_sent.remove(*old_mails)
 
-        new_mails_qs = self.character.mails.select_related("sender").exclude(
+        return self._matching_mails_queryset().exclude(
             pk__in=self.mails_sent.values_list("pk", flat=True)
         )
-        if oldest_timestamp:
-            new_mails_qs = new_mails_qs.filter(timestamp__gte=oldest_timestamp)
+
+    def sent_mails_queryset(self) -> models.QuerySet:
+        """Determine which mails have already been sent and still match this config."""
+        return self._matching_mails_queryset().filter(
+            pk__in=self.mails_sent.values_list("pk", flat=True)
+        )
+
+    @staticmethod
+    def _oldest_timestamp() -> dt.datetime | None:
+        if not MAILRELAY_OLDEST_MAIL_HOURS:
+            return None
+        return now() - dt.timedelta(hours=MAILRELAY_OLDEST_MAIL_HOURS)
+
+    def _matching_mails_queryset(self) -> models.QuerySet:
+        """Return mails matching the age limit and mail category, sent or not."""
+        mails_qs = self.character.mails.select_related("sender")
+        if oldest_timestamp := self._oldest_timestamp():
+            mails_qs = mails_qs.filter(timestamp__gte=oldest_timestamp)
 
         if self.mail_category == self.MailCategory.ALL:
-            pass
+            # a sent mail can also be a received one, e.g. to the own corporation
+            sent_only_mails = self.character.mails.filter(
+                labels__label_id=self._LABEL_ID_SENT
+            ).exclude(labels__label_id__in=self._LABEL_IDS_RECEIVED)
+            mails_qs = mails_qs.exclude(pk__in=sent_only_mails.values("pk"))
 
         elif self.mail_category == self.MailCategory.ALLIANCE:
             alliance_id = self.character.eve_character.alliance_id
             if alliance_id:
-                new_mails_qs = new_mails_qs.filter(recipients__id=alliance_id)
+                mails_qs = mails_qs.filter(recipients__id=alliance_id)
             else:
-                new_mails_qs = new_mails_qs.none()
+                mails_qs = mails_qs.none()
 
         elif self.mail_category == self.MailCategory.CORPORATION:
             corporation_id = self.character.eve_character.corporation_id
-            new_mails_qs = new_mails_qs.filter(recipients__id=corporation_id)
+            mails_qs = mails_qs.filter(recipients__id=corporation_id)
 
         else:
             raise NotImplementedError(f"Unknown mail category: {self.mail_category}")
 
-        return new_mails_qs
+        return mails_qs
 
     def send_mail(self, mail: CharacterMail) -> bool:
         """Send one mail to channel and return True if it was sent.

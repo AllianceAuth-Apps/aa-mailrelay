@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 
+from celery import chain
 from discordproxy.exceptions import DiscordProxyException
 
 from django.conf import settings
@@ -15,6 +16,7 @@ from app_utils.logging import LoggerAddTag
 from . import __title__
 from .models import DiscordCategory, DiscordChannel, RelayConfig
 from .providers import create_discordproxy_client
+from .tasks import forward_mail_to_discord
 
 logger = LoggerAddTag(get_extension_logger(__name__), __title__)
 
@@ -65,10 +67,7 @@ class RelayConfigAdmin(admin.ModelAdmin):
     )
     ordering = ("pk",)
 
-    actions = ["send_test_message"]
-
-    if settings.DEBUG:
-        actions += ["resent_mails"]
+    actions = ["send_test_message", "resent_mails"]
 
     autocomplete_fields = ["character"]
 
@@ -120,7 +119,10 @@ class RelayConfigAdmin(admin.ModelAdmin):
                 request, f"Submitted {items_count} successful test message(s)."
             )
 
-    @admin.action(description="Resend mails for selected configurations")
+    @admin.action(
+        description="Resend mails for selected configurations",
+        permissions=["change"],
+    )
     def resent_mails(self, request, queryset):
         items_count = 0
         mails_count = 0
@@ -129,29 +131,28 @@ class RelayConfigAdmin(admin.ModelAdmin):
                 self._warn_about_missing_channel(request, obj)
                 continue
 
-            obj.mails_sent.clear()
-            new_mails_qs = obj.new_mails_queryset()
-            mails_sent = 0
-            for mail in new_mails_qs:
-                try:
-                    if obj.send_mail(mail):
-                        mails_sent += 1
-                except DiscordProxyException as ex:
-                    logger.exception("%s: Failed to resend mail %s", obj, mail)
-                    self.message_user(
-                        request,
-                        f"{obj}: Failed to resend mail {mail}: {ex}",
-                        level="WARNING",
-                    )
+            mail_pks = list(
+                obj.sent_mails_queryset()
+                .order_by("timestamp")
+                .values_list("pk", flat=True)
+            )
+            if not mail_pks:
+                self.message_user(request, f"{obj}: No mails to resend")
+                continue
 
-            if mails_sent > 0:
-                mails_count += mails_sent
-                items_count += 1
+            chain(
+                [
+                    forward_mail_to_discord.si(config_pk=obj.pk, mail_pk=mail_pk)
+                    for mail_pk in mail_pks
+                ]
+            ).delay()
+            mails_count += len(mail_pks)
+            items_count += 1
 
         if items_count > 0:
             self.message_user(
                 request,
-                f"Resent {mails_count} mails for {items_count} config(s).",
+                f"Started resending {mails_count} mail(s) for {items_count} config(s).",
             )
 
     def _warn_about_missing_channel(self, request, obj):
