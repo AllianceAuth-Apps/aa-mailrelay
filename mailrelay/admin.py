@@ -97,6 +97,10 @@ class RelayConfigAdmin(admin.ModelAdmin):
         items_count = 0
         client = create_discordproxy_client()
         for obj in queryset:
+            if not obj.discord_channel:
+                self._warn_about_missing_channel(request, obj)
+                continue
+
             try:
                 client.create_channel_message(
                     channel_id=obj.discord_channel.id,
@@ -121,6 +125,10 @@ class RelayConfigAdmin(admin.ModelAdmin):
         items_count = 0
         mails_count = 0
         for obj in queryset:
+            if not obj.discord_channel:
+                self._warn_about_missing_channel(request, obj)
+                continue
+
             obj.mails_sent.clear()
             new_mails_qs = obj.new_mails_queryset()
             mails_sent = 0
@@ -145,6 +153,9 @@ class RelayConfigAdmin(admin.ModelAdmin):
                 request,
                 f"Resent {mails_count} mails for {items_count} config(s).",
             )
+
+    def _warn_about_missing_channel(self, request, obj):
+        self.message_user(request, f"{obj}: No channel configured", level="WARNING")
 
 
 if settings.DEBUG:
