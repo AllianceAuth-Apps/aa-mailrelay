@@ -32,7 +32,7 @@ dependencies = [
     "django-eveuniverse>=2",
 ]
 [project.optional-dependencies]
-test = ["coverage", "factory_boy", "django-webtest"]
+test = ["coverage", "factory_boy>=3.3,<4", "django-webtest"]
 
 [project.urls]
 Homepage = "https://github.com/AllianceAuth-Apps/aa-mailrelay"
