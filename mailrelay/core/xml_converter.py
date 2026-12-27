@@ -29,7 +29,12 @@ def eve_xml_to_discord_markup(xml_doc: str) -> str:
         element.replace_with(f"__{element.string}__")
     for element in soup.find_all("a"):
         text = element.string
-        url = evexml.eve_link_to_url(element["href"])
+        try:
+            url = evexml.eve_link_to_url(element["href"])
+        except Exception:
+            # resolving a link can call ESI, but must never stop a mail
+            logger.warning("Failed to resolve link: %s", element, exc_info=True)
+            url = ""
         if url:
             element.replace_with(f"[{text}]({url})")
         else:

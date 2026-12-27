@@ -1,7 +1,12 @@
+from unittest.mock import patch
+
 from django.test import TestCase
+from esi.exceptions import HTTPServerError
 from eveuniverse.tests.testdata.factories_2 import CitadelTypeFactory
 
 from mailrelay.core.xml_converter import eve_xml_to_discord_markup
+
+XML_CONVERTER_PATH = "mailrelay.core.xml_converter"
 
 
 class TestXmlToMarkup(TestCase):
@@ -46,3 +51,19 @@ class TestXmlToMarkup(TestCase):
         )
         # then
         self.assertEqual(result, "**alpha**")
+
+    @patch(XML_CONVERTER_PATH + ".evexml.eve_link_to_url")
+    def test_should_convert_mail_when_a_link_can_not_be_resolved(
+        self, mock_eve_link_to_url
+    ):
+        # given
+        mock_eve_link_to_url.side_effect = [
+            HTTPServerError(status_code=503, headers={}, data=None),
+            "https://www.example.com",
+        ]
+        # when
+        result = eve_xml_to_discord_markup(
+            '<a href="showinfo:5//30004984">alpha</a> <a href="showinfo:2//1">bravo</a>'
+        )
+        # then
+        self.assertEqual(result, "**alpha** [bravo](https://www.example.com)")
