@@ -6,6 +6,7 @@ from discordproxy.client import Channel
 from django.core.cache import cache
 
 from app_utils.testing import NoSocketsTestCase, create_fake_user
+from memberaudit.models import CharacterMail
 from memberaudit.tests.utils import add_memberaudit_character_to_user
 
 from mailrelay.models import DiscordCategory, DiscordChannel, RelayConfig
@@ -173,6 +174,26 @@ class TestRelayConfigNewMailsQueryset(NoSocketsTestCase):
         # then
         mail_pks = set(result.values_list("pk", flat=True))
         self.assertSetEqual(mail_pks, {new_mail.pk})
+
+    @patch(MODELS_PATH + ".MAILRELAY_OLDEST_MAIL_HOURS", 1)
+    def test_should_unlink_old_sent_mails_without_deleting_them(self):
+        # given
+        old_mail = create_character_mail(
+            character=self.character,
+            sender_id=1002,
+            timestamp=dt.datetime(2021, 12, 24, 11, 0, tzinfo=dt.timezone.utc),
+        )
+        config = create_relay_config(character=self.character)
+        config.mails_sent.add(old_mail)
+        # when
+        with patch(MODELS_PATH + ".now") as mock_now:
+            mock_now.return_value = dt.datetime(
+                2021, 12, 24, 12, 29, tzinfo=dt.timezone.utc
+            )
+            config.new_mails_queryset()
+        # then
+        self.assertTrue(CharacterMail.objects.filter(pk=old_mail.pk).exists())
+        self.assertFalse(config.mails_sent.exists())
 
     @patch(MODELS_PATH + ".MAILRELAY_OLDEST_MAIL_HOURS", 0)
     def test_should_return_all_mail_when_setting_disabled(self):

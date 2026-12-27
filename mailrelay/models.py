@@ -94,7 +94,9 @@ class RelayConfig(models.Model):
             else None
         )
         if oldest_timestamp:
-            self.mails_sent.filter(timestamp__lt=oldest_timestamp).delete()
+            # remove the links only, the mails belong to Member Audit
+            old_mails = self.mails_sent.filter(timestamp__lt=oldest_timestamp)
+            self.mails_sent.remove(*old_mails)
 
         new_mails_qs = self.character.mails.select_related("sender").exclude(
             pk__in=self.mails_sent.values_list("pk", flat=True)
