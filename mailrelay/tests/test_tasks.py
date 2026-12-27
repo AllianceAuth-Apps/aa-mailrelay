@@ -12,6 +12,7 @@ from mailrelay.tasks import (
     forward_mail_to_discord,
     forward_new_mails,
     forward_new_mails_for_config,
+    logger,
 )
 
 from .factories import (
@@ -119,11 +120,13 @@ class TestForwardMailToDiscord(NoSocketsTestCase):
         mail = create_character_mail(character=character, sender_id=1002)
         config = create_relay_config(character=character)
         # when
-        forward_mail_to_discord(config_pk=config.pk, mail_pk=mail.pk)
+        with self.assertLogs(logger.logger, level="INFO") as logs:
+            forward_mail_to_discord(config_pk=config.pk, mail_pk=mail.pk)
         # then
         self.assertEqual(mock_send_mail.call_count, 1)
         _, kwargs = mock_send_mail.call_args
         self.assertEqual(kwargs["mail"], mail)
+        self.assertIn("Forwarded mail", logs.output[-1])
 
     def test_should_handle_discord_error(self, mock_send_mail):
         # given
@@ -138,5 +141,24 @@ class TestForwardMailToDiscord(NoSocketsTestCase):
         mail = create_character_mail(character=character, sender_id=1002)
         config = create_relay_config(character=character)
         # when
-        forward_mail_to_discord(config_pk=config.pk, mail_pk=mail.pk)
+        with self.assertLogs(logger.logger, level="INFO") as logs:
+            forward_mail_to_discord(config_pk=config.pk, mail_pk=mail.pk)
         # then
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("Failed to send mail", logs.output[0])
+
+    def test_should_not_log_mail_without_body_as_forwarded(self, mock_send_mail):
+        # given
+        mock_send_mail.return_value = False
+        user = create_fake_user(1001, "Bruce Wayne")
+        character = add_memberaudit_character_to_user(user, 1001)
+        create_eve_entities_from_evecharacter(character.eve_character)
+        create_eve_entity(id=1002, name="Peter Parker")
+        mail = create_character_mail(character=character, sender_id=1002, body="")
+        config = create_relay_config(character=character)
+        # when
+        with self.assertLogs(logger.logger, level="INFO") as logs:
+            forward_mail_to_discord(config_pk=config.pk, mail_pk=mail.pk)
+        # then
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("has no body", logs.output[0])

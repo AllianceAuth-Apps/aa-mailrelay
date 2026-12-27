@@ -146,3 +146,21 @@ class TestRelayConfigAdmin(TestCase):
         self.assertTrue(mock_message_user.called)
         _, kwargs = mock_message_user.call_args
         self.assertEqual(kwargs["level"], "WARNING")
+
+    @patch(ADMIN_PATH + ".RelayConfigAdmin.message_user")
+    def test_action_resent_mails_should_not_count_mails_without_body(
+        self, mock_message_user
+    ):
+        # given
+        create_eve_entities_from_evecharacter(self.character.eve_character)
+        create_eve_entity(id=1002, name="Peter Parker")
+        create_character_mail(
+            character=self.character, sender_id=1002, timestamp=now(), body=""
+        )
+        create_relay_config(character=self.character)
+        request = create_fake_request(user=self.admin_user)
+        queryset = RelayConfig.objects.all()
+        # when
+        self.modeladmin.resent_mails(request, queryset)
+        # then
+        self.assertFalse(mock_message_user.called)

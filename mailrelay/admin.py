@@ -126,7 +126,8 @@ class RelayConfigAdmin(admin.ModelAdmin):
             mails_sent = 0
             for mail in new_mails_qs:
                 try:
-                    obj.send_mail(mail)
+                    if obj.send_mail(mail):
+                        mails_sent += 1
                 except DiscordProxyException as ex:
                     logger.exception("%s: Failed to send test message for", obj)
                     self.message_user(
@@ -134,8 +135,6 @@ class RelayConfigAdmin(admin.ModelAdmin):
                         f"{obj}: Failed to send test message: {ex}",
                         level="WARNING",
                     )
-                else:
-                    mails_sent += 1
 
             if mails_sent > 0:
                 mails_count += mails_sent

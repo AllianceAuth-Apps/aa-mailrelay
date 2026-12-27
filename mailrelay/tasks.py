@@ -58,7 +58,7 @@ def forward_mail_to_discord(config_pk, mail_pk):
     ).get(pk=config_pk)
     mail: CharacterMail = config.character.mails.get(pk=mail_pk)  # type: ignore
     try:
-        config.send_mail(mail=mail)
+        is_sent = config.send_mail(mail=mail)
     except DiscordProxyException as ex:
         logger.error(
             "%s: Failed to send mail %s to channel %s due to error from Discord Proxy. "
@@ -68,6 +68,11 @@ def forward_mail_to_discord(config_pk, mail_pk):
             config.discord_channel,
             ex,
         )
+        return
+
+    if not is_sent:
+        logger.info("%s: Mail %s has no body and was not forwarded", config, mail)
+        return
 
     logger.info(
         "%s: Forwarded mail %s to channel %s", config, mail, config.discord_channel

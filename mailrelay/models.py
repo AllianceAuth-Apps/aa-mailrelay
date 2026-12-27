@@ -123,15 +123,15 @@ class RelayConfig(models.Model):
 
         return new_mails_qs
 
-    def send_mail(self, mail: CharacterMail) -> None:
-        """Send one mail to channel.
+    def send_mail(self, mail: CharacterMail) -> bool:
+        """Send one mail to channel and return True if it was sent.
 
         Args:
         - mail: mail to be sent
         - timeout: timeout for request to Discord in seconds
         """
         if not mail.body:
-            return
+            return False
 
         if not self.discord_channel:
             raise ValueError(f"No channel configured for config {self}")
@@ -144,6 +144,7 @@ class RelayConfig(models.Model):
                 channel_id=self.discord_channel.id, content=content, embed=embed
             )
         self.mails_sent.add(mail)
+        return True
 
     def _content_with_mentions(self) -> str:
         if self.ping_type == self.ChannelPingType.EVERYONE:
