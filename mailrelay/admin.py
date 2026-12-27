@@ -107,7 +107,7 @@ class RelayConfigAdmin(admin.ModelAdmin):
                     content=f"Test message from {__title__}",
                 )
             except DiscordProxyException as ex:
-                logger.exception("%s: Failed to send test message for", obj)
+                logger.exception("%s: Failed to send test message", obj)
                 self.message_user(
                     request,
                     f"{obj}: Failed to send test message: {ex}",
@@ -137,10 +137,10 @@ class RelayConfigAdmin(admin.ModelAdmin):
                     if obj.send_mail(mail):
                         mails_sent += 1
                 except DiscordProxyException as ex:
-                    logger.exception("%s: Failed to send test message for", obj)
+                    logger.exception("%s: Failed to resend mail %s", obj, mail)
                     self.message_user(
                         request,
-                        f"{obj}: Failed to send test message: {ex}",
+                        f"{obj}: Failed to resend mail {mail}: {ex}",
                         level="WARNING",
                     )
 
