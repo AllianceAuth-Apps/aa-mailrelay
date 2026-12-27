@@ -26,6 +26,10 @@ logger = LoggerAddTag(get_extension_logger(__name__), __title__)
 class RelayConfig(models.Model):
     """A configuration for mail relay."""
 
+    # label IDs are defined by ESI
+    _LABEL_ID_SENT = 2
+    _LABEL_IDS_RECEIVED = (1, 4, 8)  # inbox, corporation, alliance
+
     class ChannelPingType(models.TextChoices):
         """A ping type."""
 
@@ -105,7 +109,11 @@ class RelayConfig(models.Model):
             new_mails_qs = new_mails_qs.filter(timestamp__gte=oldest_timestamp)
 
         if self.mail_category == self.MailCategory.ALL:
-            pass
+            # a sent mail can also be a received one, e.g. to the own corporation
+            sent_only_mails = self.character.mails.filter(
+                labels__label_id=self._LABEL_ID_SENT
+            ).exclude(labels__label_id__in=self._LABEL_IDS_RECEIVED)
+            new_mails_qs = new_mails_qs.exclude(pk__in=sent_only_mails.values("pk"))
 
         elif self.mail_category == self.MailCategory.ALLIANCE:
             alliance_id = self.character.eve_character.alliance_id

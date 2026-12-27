@@ -6,7 +6,7 @@ from discordproxy.client import Channel
 from django.core.cache import cache
 
 from app_utils.testing import NoSocketsTestCase, create_fake_user
-from memberaudit.models import CharacterMail
+from memberaudit.models import CharacterMail, CharacterMailLabel
 from memberaudit.tests.utils import add_memberaudit_character_to_user
 
 from mailrelay.models import DiscordCategory, DiscordChannel, RelayConfig
@@ -146,6 +146,45 @@ class TestRelayConfigNewMailsQueryset(NoSocketsTestCase):
         self.assertSetEqual(
             mail_pks, {corporation_mail.pk, personal_mail.pk, alliance_mail.pk}
         )
+
+    def _create_label(self, label_id: int, name: str) -> CharacterMailLabel:
+        return CharacterMailLabel.objects.create(
+            character=self.character, label_id=label_id, name=name
+        )
+
+    @patch(MODELS_PATH + ".MAILRELAY_OLDEST_MAIL_HOURS", 0)
+    def test_should_not_return_mails_only_sent_by_the_character(self):
+        # given
+        mail = create_character_mail(
+            character=self.character, sender_id=1001, recipient_ids=[1002]
+        )
+        mail.labels.add(self._create_label(2, "Sent"))
+        config = create_relay_config(
+            character=self.character, mail_category=RelayConfig.MailCategory.ALL
+        )
+
+        # when
+        result = config.new_mails_queryset()
+
+        # then
+        self.assertSetEqual(set(result), set())
+
+    @patch(MODELS_PATH + ".MAILRELAY_OLDEST_MAIL_HOURS", 0)
+    def test_should_return_sent_mails_also_received_by_the_character(self):
+        # given
+        mail = create_character_mail(
+            character=self.character, sender_id=1001, recipient_ids=[2001]
+        )
+        mail.labels.add(self._create_label(2, "Sent"), self._create_label(4, "[Corp]"))
+        config = create_relay_config(
+            character=self.character, mail_category=RelayConfig.MailCategory.ALL
+        )
+
+        # when
+        result = config.new_mails_queryset()
+
+        # then
+        self.assertSetEqual(set(result), {mail})
 
     @patch(MODELS_PATH + ".MAILRELAY_OLDEST_MAIL_HOURS", 1)
     def test_should_not_return_old_mails(self):
