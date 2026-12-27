@@ -3,7 +3,9 @@ from unittest.mock import patch
 from discordproxy.exceptions import DiscordProxyException
 
 from django.contrib.admin.sites import AdminSite
+from django.contrib.auth.models import Permission, User
 from django.test import TestCase
+from django.urls import reverse
 from django.utils.timezone import now
 
 from app_utils.testing import create_fake_user
@@ -25,6 +27,16 @@ from .factories import (
 
 ADMIN_PATH = "mailrelay.admin"
 MODELS_PATH = "mailrelay.models"
+
+
+def create_staff_user(*codenames) -> User:
+    user = User.objects.create_user(username="Lex Luthor", is_staff=True)
+    user.user_permissions.set(
+        Permission.objects.filter(
+            content_type__app_label="mailrelay", codename__in=codenames
+        )
+    )
+    return user
 
 
 @patch(MODELS_PATH + ".MAILRELAY_OLDEST_MAIL_HOURS", 2)
@@ -107,6 +119,28 @@ class TestRelayConfigAdmin(TestCase):
         response = self.client.get("/admin/mailrelay/relayconfig/")
         # then
         self.assertEqual(response.status_code, 200)
+
+    def test_should_show_update_button_with_change_permission(self):
+        # given
+        user = create_staff_user("view_relayconfig", "change_relayconfig")
+        self.client.force_login(user)
+        # when
+        response = self.client.get("/admin/mailrelay/relayconfig/")
+        # then
+        self.assertContains(
+            response, reverse("mailrelay:admin_update_discord_channels")
+        )
+
+    def test_should_hide_update_button_without_change_permission(self):
+        # given
+        user = create_staff_user("view_relayconfig")
+        self.client.force_login(user)
+        # when
+        response = self.client.get("/admin/mailrelay/relayconfig/")
+        # then
+        self.assertNotContains(
+            response, reverse("mailrelay:admin_update_discord_channels")
+        )
 
     @patch(ADMIN_PATH + ".RelayConfigAdmin.message_user")
     @patch(ADMIN_PATH + ".RelayConfig.send_mail")
