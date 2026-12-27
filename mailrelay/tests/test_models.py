@@ -215,6 +215,39 @@ class TestRelayConfigNewMailsQueryset(NoSocketsTestCase):
         self.assertSetEqual(mail_pks, {new_mail.pk})
 
     @patch(MODELS_PATH + ".MAILRELAY_OLDEST_MAIL_HOURS", 1)
+    def test_should_return_sent_mails_matching_age_and_category_only(self):
+        # given
+        timestamp = dt.datetime(2021, 12, 24, 12, 0, tzinfo=dt.timezone.utc)
+        corporation_mail, _, old_mail = (
+            create_character_mail(
+                character=self.character,
+                sender_id=1002,
+                recipient_ids=[2001],
+                timestamp=my_timestamp,
+            )
+            for my_timestamp in (
+                timestamp,
+                timestamp,
+                timestamp - dt.timedelta(hours=2),
+            )
+        )
+        personal_mail = create_character_mail(
+            character=self.character, sender_id=1002, timestamp=timestamp
+        )
+        config = create_relay_config(
+            character=self.character, mail_category=RelayConfig.MailCategory.CORPORATION
+        )
+        config.mails_sent.add(corporation_mail, old_mail, personal_mail)
+
+        # when
+        with patch(MODELS_PATH + ".now") as mock_now:
+            mock_now.return_value = timestamp
+            result = set(config.sent_mails_queryset())
+
+        # then
+        self.assertSetEqual(result, {corporation_mail})
+
+    @patch(MODELS_PATH + ".MAILRELAY_OLDEST_MAIL_HOURS", 1)
     def test_should_unlink_old_sent_mails_without_deleting_them(self):
         # given
         old_mail = create_character_mail(

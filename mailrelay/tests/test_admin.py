@@ -1,10 +1,11 @@
+import datetime as dt
 from unittest.mock import patch
 
 from discordproxy.exceptions import DiscordProxyException
 
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.models import Permission, User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils.timezone import now
 
@@ -142,62 +143,71 @@ class TestRelayConfigAdmin(TestCase):
             response, reverse("mailrelay:admin_update_discord_channels")
         )
 
-    @patch(ADMIN_PATH + ".RelayConfigAdmin.message_user")
-    @patch(ADMIN_PATH + ".RelayConfig.send_mail")
-    def test_action_resent_mails_should_sent(self, mock_send_mail, mock_message_user):
+    def test_should_offer_resending_mails_with_change_permission(self):
         # given
-        create_eve_entities_from_evecharacter(self.character.eve_character)
-        create_eve_entity(id=1002, name="Peter Parker")
-        create_character_mail(character=self.character, sender_id=1002, timestamp=now())
         create_relay_config(character=self.character)
-        request = create_fake_request(user=self.admin_user)
-        queryset = RelayConfig.objects.all()
+        self.client.force_login(create_staff_user("change_relayconfig"))
         # when
-        self.modeladmin.resent_mails(request, queryset)
+        response = self.client.get(reverse("admin:mailrelay_relayconfig_changelist"))
         # then
-        self.assertEqual(mock_send_mail.call_count, 1)
-        self.assertTrue(mock_message_user.called)
-        _, kwargs = mock_message_user.call_args
-        self.assertNotIn("level", kwargs)
+        self.assertContains(response, 'value="resent_mails"')
 
+    def test_should_not_offer_resending_mails_without_change_permission(self):
+        # given
+        create_relay_config(character=self.character)
+        self.client.force_login(create_staff_user("view_relayconfig"))
+        # when
+        response = self.client.get(reverse("admin:mailrelay_relayconfig_changelist"))
+        # then
+        self.assertContains(response, 'value="send_test_message"')
+        self.assertNotContains(response, 'value="resent_mails"')
+
+    @override_settings(
+        CELERY_ALWAYS_EAGER=True, CELERY_EAGER_PROPAGATES_EXCEPTIONS=True
+    )
     @patch(ADMIN_PATH + ".RelayConfigAdmin.message_user")
-    @patch(ADMIN_PATH + ".RelayConfig.send_mail")
-    def test_action_resent_mails_should_sent_should_handle_error(
+    @patch(MODELS_PATH + ".RelayConfig.send_mail", autospec=True)
+    def test_action_resent_mails_should_resend_forwarded_mails_oldest_first(
         self, mock_send_mail, mock_message_user
     ):
         # given
-        mock_send_mail.side_effect = DiscordProxyException
         create_eve_entities_from_evecharacter(self.character.eve_character)
         create_eve_entity(id=1002, name="Peter Parker")
+        newer_mail = create_character_mail(
+            character=self.character, sender_id=1002, timestamp=now()
+        )
+        older_mail = create_character_mail(
+            character=self.character,
+            sender_id=1002,
+            timestamp=now() - dt.timedelta(hours=1),
+        )
         create_character_mail(character=self.character, sender_id=1002, timestamp=now())
-        create_relay_config(character=self.character)
+        config = create_relay_config(character=self.character)
+        config.mails_sent.add(newer_mail, older_mail)
         request = create_fake_request(user=self.admin_user)
-        queryset = RelayConfig.objects.all()
         # when
-        self.modeladmin.resent_mails(request, queryset)
+        self.modeladmin.resent_mails(request, RelayConfig.objects.order_by("pk"))
         # then
-        self.assertEqual(mock_send_mail.call_count, 1)
-        self.assertTrue(mock_message_user.called)
-        _, kwargs = mock_message_user.call_args
-        self.assertEqual(kwargs["level"], "WARNING")
+        mails = [obj[1]["mail"] for obj in mock_send_mail.call_args_list]
+        self.assertListEqual(mails, [older_mail, newer_mail])
+        self.assertSetEqual(set(config.mails_sent.all()), {older_mail, newer_mail})
+        mock_message_user.assert_called_once_with(
+            request, "Started resending 2 mail(s) for 1 config(s)."
+        )
 
     @patch(ADMIN_PATH + ".RelayConfigAdmin.message_user")
-    def test_action_resent_mails_should_not_count_mails_without_body(
+    def test_action_resent_mails_should_report_when_there_is_nothing_to_resend(
         self, mock_message_user
     ):
         # given
-        create_eve_entities_from_evecharacter(self.character.eve_character)
-        create_eve_entity(id=1002, name="Peter Parker")
-        create_character_mail(
-            character=self.character, sender_id=1002, timestamp=now(), body=""
-        )
-        create_relay_config(character=self.character)
+        config = create_relay_config(character=self.character)
         request = create_fake_request(user=self.admin_user)
-        queryset = RelayConfig.objects.all()
         # when
-        self.modeladmin.resent_mails(request, queryset)
+        self.modeladmin.resent_mails(request, RelayConfig.objects.order_by("pk"))
         # then
-        self.assertFalse(mock_message_user.called)
+        mock_message_user.assert_called_once_with(
+            request, f"{config}: No mails to resend"
+        )
 
     @patch(ADMIN_PATH + ".RelayConfigAdmin.message_user")
     @patch(ADMIN_PATH + ".create_discordproxy_client")
@@ -223,10 +233,13 @@ class TestRelayConfigAdmin(TestCase):
             request, f"{config_1}: No channel configured", level="WARNING"
         )
 
+    @override_settings(
+        CELERY_ALWAYS_EAGER=True, CELERY_EAGER_PROPAGATES_EXCEPTIONS=True
+    )
     @patch(ADMIN_PATH + ".RelayConfigAdmin.message_user")
-    @patch(MODELS_PATH + ".create_discordproxy_client")
+    @patch(MODELS_PATH + ".RelayConfig.send_mail", autospec=True)
     def test_action_resent_mails_should_skip_configs_without_channel(
-        self, mock_create_discord_client, mock_message_user
+        self, mock_send_mail, mock_message_user
     ):
         # given
         create_eve_entities_from_evecharacter(self.character.eve_character)
@@ -237,19 +250,13 @@ class TestRelayConfigAdmin(TestCase):
         config_1 = create_relay_config(character=self.character, discord_channel=None)
         config_1.mails_sent.add(mail)
         config_2 = create_relay_config(character=self.character)
+        config_2.mails_sent.add(mail)
         request = create_fake_request(user=self.admin_user)
-        queryset = RelayConfig.objects.order_by("pk")
         # when
-        self.modeladmin.resent_mails(request, queryset)
+        self.modeladmin.resent_mails(request, RelayConfig.objects.order_by("pk"))
         # then
-        mock_create_message = (
-            mock_create_discord_client.return_value.create_channel_message
-        )
-        channel_ids = [
-            obj[1]["channel_id"] for obj in mock_create_message.call_args_list
-        ]
-        self.assertListEqual(channel_ids, [config_2.discord_channel.pk])
-        self.assertTrue(config_1.mails_sent.filter(pk=mail.pk).exists())
+        configs = [obj[0][0] for obj in mock_send_mail.call_args_list]
+        self.assertListEqual(configs, [config_2])
         mock_message_user.assert_any_call(
             request, f"{config_1}: No channel configured", level="WARNING"
         )
