@@ -183,7 +183,7 @@ class RelayConfig(models.Model):
                 Embed(
                     footer=Embed.Footer(text=footer_text, icon_url=footer_icon_url),
                     description=description_chunk,
-                    timestamp=mail.timestamp.isoformat(),
+                    timestamp=mail.timestamp.isoformat() if mail.timestamp else None,
                     title=title,
                 )
             )
