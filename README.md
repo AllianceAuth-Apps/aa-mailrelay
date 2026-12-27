@@ -5,7 +5,7 @@ An app for relaying Eve mails to Discord.
 [![release](https://img.shields.io/pypi/v/aa-mailrelay?label=release)](https://pypi.org/project/aa-mailrelay/)
 [![python](https://img.shields.io/pypi/pyversions/aa-mailrelay)](https://pypi.org/project/aa-mailrelay/)
 [![django](https://img.shields.io/pypi/djversions/aa-mailrelay?label=django)](https://pypi.org/project/aa-mailrelay/)
-[![CI/CD Pipeline](https://github.com/AllianceAuth-Apps/aa-mailrelay/actions/workflows/main.yaml/badge.svg)](https://github.com/AllianceAuth-Apps/aa-mailrelay/actions/workflows/main.yaml)
+[![CI/CD](https://github.com/AllianceAuth-Apps/aa-mailrelay/actions/workflows/main.yaml/badge.svg)](https://github.com/AllianceAuth-Apps/aa-mailrelay/actions/workflows/main.yaml)
 [![codecov](https://codecov.io/github/AllianceAuth-Apps/aa-mailrelay/graph/badge.svg?token=E9956CrxJv)](https://codecov.io/github/AllianceAuth-Apps/aa-mailrelay)
 [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/AllianceAuth-Apps/aa-mailrelay#MIT-1-ov-file)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit&logoColor=white)](https://github.com/pre-commit/pre-commit)
